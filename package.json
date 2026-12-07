@@ -1,0 +1,26 @@
+{
+  "name": "agendamiento-bot-whatsapp",
+  "version": "1.0.0",
+  "description": "Bot modular de agendamiento de citas en WhatsApp (Baileys) conectado a Google Calendar API y DeepSeek, listo para Railway.",
+  "main": "src/index.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test:calendar": "node src/scripts/testCalendar.js"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^6.7.16",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "googleapis": "^144.0.0",
+    "luxon": "^3.5.0",
+    "node-cron": "^3.0.3",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4"
+  }
+}
