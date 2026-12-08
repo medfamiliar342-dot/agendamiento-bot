@@ -1,5 +1,5 @@
 import { config } from '../config/env.js';
-import { getSocket, sendText, resolveSendJid } from './client.js';
+import { getSocket, sendText, ensureSendJid } from './client.js';
 
 const NUMBER_EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
 
@@ -35,7 +35,7 @@ export async function sendMenu(jid, { header = '', body = '', buttonText = 'Ver 
     try {
       const sock = getSocket();
       if (sock) {
-        await sock.sendMessage(resolveSendJid(jid), {
+        await sock.sendMessage(await ensureSendJid(jid), {
           text: [header, body].filter(Boolean).join('\n\n'),
           footer: footer || config.clinic.name,
           title: header || config.clinic.name,

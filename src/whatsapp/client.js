@@ -69,11 +69,43 @@ export function resolveSendJid(jid) {
   return loadAddressBook().get(jid) || jid;
 }
 
+// Números ya consultados que no tienen @lid (para no preguntar a WhatsApp en cada envío)
+const noLidCache = new Map();
+const NO_LID_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Como resolveSendJid, pero si no conocemos la @lid de un número se la pregunta a WhatsApp.
+ * Necesario para escribirle primero a un paciente (ej. recordatorios) cuando la libreta
+ * de direcciones se perdió (reinicio sin Volume) o el paciente aún no le ha escrito al bot.
+ */
+export async function ensureSendJid(jid) {
+  const known = resolveSendJid(jid);
+  if (known !== jid) return known;
+  if (!sock || !String(jid).endsWith('@s.whatsapp.net')) return jid;
+
+  const checkedAt = noLidCache.get(jid);
+  if (checkedAt && Date.now() - checkedAt < NO_LID_TTL_MS) return jid;
+
+  try {
+    const results = await sock.onWhatsApp(String(jid).split('@')[0]);
+    const lid = results?.[0]?.lid ? String(results[0].lid) : null;
+    if (lid) {
+      const lidJid = lid.includes('@') ? lid : `${lid}@lid`;
+      rememberChatAddress(jid, lidJid);
+      return lidJid;
+    }
+  } catch {
+    // si falla la consulta, se intenta con el número
+  }
+  noLidCache.set(jid, Date.now());
+  return jid;
+}
+
 export async function sendText(jid, text) {
   if (!sock || connectionState.status !== 'connected') {
     throw new Error('WhatsApp no está conectado');
   }
-  return sock.sendMessage(resolveSendJid(jid), { text });
+  return sock.sendMessage(await ensureSendJid(jid), { text });
 }
 
 /** Envía una imagen (Buffer) con texto opcional debajo. */
@@ -81,7 +113,7 @@ export async function sendImage(jid, imageBuffer, caption = '') {
   if (!sock || connectionState.status !== 'connected') {
     throw new Error('WhatsApp no está conectado');
   }
-  return sock.sendMessage(resolveSendJid(jid), { image: imageBuffer, caption });
+  return sock.sendMessage(await ensureSendJid(jid), { image: imageBuffer, caption });
 }
 
 /** Descarga el contenido (Buffer) de un mensaje multimedia, ej. una nota de voz. */
@@ -98,7 +130,7 @@ export async function downloadMessageMedia(msg, logger) {
 /** Muestra "grabando audio..." / "escribiendo..." mientras se procesa (no crítico). */
 export async function sendPresence(jid, presence = 'composing') {
   try {
-    await sock?.sendPresenceUpdate(presence, resolveSendJid(jid));
+    await sock?.sendPresenceUpdate(presence, await ensureSendJid(jid));
   } catch {
     // ignorar
   }

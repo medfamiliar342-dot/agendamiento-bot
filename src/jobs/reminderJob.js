@@ -12,6 +12,21 @@ import { computeReminderAt, isQuietTime } from '../utils/reminderTiming.js';
 // Si el bot estuvo caído y el recordatorio se atrasó, no enviarlo si faltan menos de 15 min para la cita
 const MIN_MINUTES_LEFT_TO_SEND = 15;
 
+// Pasos en los que el paciente está escribiendo datos o confirmando algo: no interrumpir
+const BLOCKING_STEPS = new Set([
+  'ONBOARD_NAME',
+  'ONBOARD_PHONE',
+  'ASK_NAME',
+  'ASK_COMMS_AUTH',
+  'CONFIRM_BOOKING',
+  'CONFIRM_CANCEL',
+  'ADVISOR_ASK_MESSAGE',
+]);
+
+function isBlockingStep(step) {
+  return BLOCKING_STEPS.has(step) || String(step || '').startsWith('ADMIN_');
+}
+
 let isReminderRunning = false;
 // Evita reenviar en este proceso si el envío funcionó pero falló marcar SENT en Calendar
 const sentThisProcess = new Set();
@@ -61,9 +76,10 @@ export async function runReminderJob({ logger }) {
       // Chat atendido por una persona (#pausa): esperar a que se reactive el bot
       if (isChatPaused(jid, resolveSendJid(jid))) continue;
 
-      // No interrumpir a un paciente que está a mitad de otro flujo; se reintenta en la próxima pasada
+      // Solo se aplaza si el paciente está a mitad de algo que se perdería (registro, confirmación,
+      // mensaje al asesor...). Si solo está viendo un menú, el recordatorio se envía de una vez.
       const current = getSession(jid);
-      if (current && current.step !== 'REMINDER_RESPONSE') {
+      if (current && isBlockingStep(current.step)) {
         logger.info({ eventId: ev.id, jid, step: current.step }, 'Paciente ocupado en otro flujo; recordatorio aplazado');
         continue;
       }
