@@ -23,6 +23,16 @@ function loadImage() {
 
 export function buildWelcomeCaption(name = '') {
   const first = firstName(name);
+
+  // Texto personalizable por cliente (assets/bienvenida.txt)
+  if (config.clinic.welcomeText) {
+    return config.clinic.welcomeText
+      .replaceAll('{saludo}', first ? `¡Hola *${first}*!` : '¡Hola!')
+      .replaceAll('{asistente}', config.clinic.assistantName)
+      .replaceAll('{consultorio}', config.clinic.name)
+      .replaceAll('{emoji}', config.clinic.emoji);
+  }
+
   const lines = [`👋 ¡Hola${first ? ` *${first}*` : ''}! Te damos la bienvenida a *${config.clinic.name}* ${config.clinic.emoji}`];
   if (config.clinic.tagline) lines.push('', config.clinic.tagline);
   return lines.join('\n');

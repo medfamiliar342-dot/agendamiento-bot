@@ -86,11 +86,11 @@ async function askName(jid, { suggestedName, suggestedPhone }) {
   // Primero la imagen del consultorio con el saludo; si no hay imagen, el saludo va en el texto
   const welcomed = await sendWelcomeImage(jid);
   const lines = welcomed
-    ? ['📝 Para agendar tu cita, ¿me regalas tu *nombre completo*?']
+    ? ['📝 Para empezar, ¿me regalas tu *nombre completo*?']
     : [
       `👋 ¡Hola! Te damos la bienvenida a *${config.clinic.name}* ${config.clinic.emoji}`,
       '',
-      '📝 Para agendar tu cita, ¿me regalas tu *nombre completo*?',
+      '📝 Para empezar, ¿me regalas tu *nombre completo*?',
     ];
   if (suggestedName) {
     lines.push('', `*(O responde *1* para usar "${suggestedName}")*`);

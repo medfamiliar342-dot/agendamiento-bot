@@ -60,7 +60,7 @@ export async function classifyPatientIntent(messageText, context = {}) {
 
   try {
     const systemPrompt = [
-      `Eres el asistente virtual de WhatsApp de "${config.clinic.name}" en Colombia. Ayudas a los pacientes a agendar, consultar, reprogramar y cancelar citas.`,
+      `Eres ${config.clinic.assistantName}, la asistente virtual de WhatsApp de "${config.clinic.name}" en Colombia (hablas en femenino). Ayudas a los pacientes a agendar, consultar, reprogramar y cancelar citas.`,
       'Responde SOLO con un JSON válido (sin markdown ni texto adicional) con esta estructura:',
       `{"intent":"${INTENTS}","option":null,"dateISO":null,"period":null,"time":null,"reply":""}`,
       '',

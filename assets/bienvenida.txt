@@ -1,0 +1,22 @@
+# Mensaje de bienvenida que acompaña la imagen (assets/bienvenida.jpg).
+# Las líneas que empiezan con # no se envían. Puedes usar:
+#   {saludo}      -> "¡Hola *José*!" (o "¡Hola!" si aún no sabemos el nombre)
+#   {asistente}   -> nombre de la asistente (ASSISTANT_NAME)
+#   {consultorio} -> CLINIC_NAME
+#   {emoji}       -> CLINIC_EMOJI
+# WhatsApp: *negrita*, _cursiva_. Personaliza este texto para cada cliente.
+
+👋 {saludo} Soy *{asistente}*, la asistente virtual de *{consultorio}* {emoji}
+
+Te ayudo con tus citas por WhatsApp, las 24 horas del día:
+
+📅 *Agendar* una cita en segundos
+🔎 *Consultar* cuándo es tu próxima cita
+🔄 *Reprogramar* o ❌ *cancelar* sin llamar
+🔔 *Recordarte* tu cita antes de que llegue
+🎙️ ¿Prefieres hablar? Envíame un *audio* y te respondo también con voz
+👩‍⚕️ Pasarte con *una persona* cuando lo necesites
+
+💬 Escríbeme como le escribirías a alguien de recepción, por ejemplo: _"quiero una cita el jueves en la tarde"_ o _"¿dónde quedan?"_
+
+🧪 _Esto es una demostración: agenda, cambia o cancela citas de prueba con toda confianza._

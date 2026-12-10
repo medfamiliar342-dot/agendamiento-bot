@@ -101,6 +101,10 @@ export const config = {
     welcomeImageEveryHours: parseIntSafe(process.env.WELCOME_IMAGE_EVERY_HOURS, 24),
     // Información libre del consultorio (servicios, EPS, parqueadero...) con la que el bot responde preguntas
     faq: readOptionalText(process.env.CLINIC_INFO_PATH || './assets/info-consultorio.txt'),
+    // Mensaje de bienvenida con la imagen (vacío o inexistente = saludo corto + CLINIC_TAGLINE)
+    welcomeText: readOptionalText(process.env.WELCOME_TEXT_PATH || './assets/bienvenida.txt'),
+    // Nombre de la asistente virtual (saludo y respuestas de la IA)
+    assistantName: (process.env.ASSISTANT_NAME || 'Sofía').trim(),
     defaultCountryCode: (process.env.DEFAULT_COUNTRY_CODE || '57').replace(/\D/g, ''),
     appointmentDurationMinutes: parseIntSafe(process.env.APPOINTMENT_DURATION_MINUTES, 30),
     minBookingLeadMinutes: parseIntSafe(process.env.MIN_BOOKING_LEAD_MINUTES, 60),
