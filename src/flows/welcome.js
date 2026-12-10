@@ -23,7 +23,7 @@ function loadImage() {
 
 export function buildWelcomeCaption(name = '') {
   const first = firstName(name);
-  const lines = [`👋 ¡Hola${first ? ` *${first}*` : ''}! Te damos la bienvenida a *${config.clinic.name}* 🩻`];
+  const lines = [`👋 ¡Hola${first ? ` *${first}*` : ''}! Te damos la bienvenida a *${config.clinic.name}* ${config.clinic.emoji}`];
   if (config.clinic.tagline) lines.push('', config.clinic.tagline);
   return lines.join('\n');
 }

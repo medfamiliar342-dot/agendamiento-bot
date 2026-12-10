@@ -233,7 +233,7 @@ export function createMessageRouter({ logger }) {
     await sendMainBookingMenu(jid, {
       greetingPrefix: welcomed
         ? '📋 *¿En qué te podemos ayudar hoy?*'
-        : `👋 ¡Hola${name ? ` *${name}*` : ''}! Qué gusto saludarte de nuevo en *${config.clinic.name}* 🩻`,
+        : `👋 ¡Hola${name ? ` *${name}*` : ''}! Qué gusto saludarte de nuevo en *${config.clinic.name}* ${config.clinic.emoji}`,
     });
   };
 }

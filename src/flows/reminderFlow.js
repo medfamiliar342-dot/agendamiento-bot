@@ -36,7 +36,7 @@ export async function sendAppointmentReminder(jid, event) {
   );
 
   await sendMenu(jid, {
-    header: `🩻 *Recordatorio de tu cita — ${config.clinic.name}*`,
+    header: `${config.clinic.emoji} *Recordatorio de tu cita — ${config.clinic.name}*`,
     body: `Hola *${firstName(patientName) || patientName}*, te recordamos tu cita programada${dayLabel ? ` para *${dayLabel}*` : ''}:\n📅 *${formatFullDateTime(startISO)}*${config.clinic.address ? `\n📍 ${config.clinic.address}` : ''}\n\nPor favor indícanos qué deseas hacer:`,
     buttonText: 'Responder recordatorio',
     options: REMINDER_OPTIONS,

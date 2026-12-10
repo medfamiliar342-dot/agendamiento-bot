@@ -32,7 +32,7 @@ function locationLine() {
     : `📍 *Lugar:* ${config.clinic.name}`;
 }
 
-/** Indicaciones para el examen (APPOINTMENT_INSTRUCTIONS), si están configuradas. */
+/** Indicaciones para la cita (APPOINTMENT_INSTRUCTIONS), si están configuradas. */
 function instructionsBlock() {
   return config.clinic.appointmentInstructions ? `📝 ${config.clinic.appointmentInstructions}\n\n` : '';
 }
@@ -87,7 +87,7 @@ export async function sendMainBookingMenu(jid, { greetingPrefix = '', reschedule
   const name = firstName(resolvedName);
   const body = isReschedule
     ? `${name ? `${name}, ¿cuándo` : '¿Cuándo'} te gustaría reprogramar tu cita?`
-    : `${name ? `${name}, ¿cuándo` : '¿Cuándo'} te gustaría agendar tu examen?`;
+    : `${name ? `${name}, ¿cuándo` : '¿Cuándo'} te gustaría agendar tu cita?`;
 
   setSession(jid, {
     step: 'MAIN_MENU',
@@ -411,7 +411,7 @@ export async function startManageExistingAppointment(jid, rawPhone, actionType) 
   if (!active.length) {
     await sendText(
       jid,
-      'ℹ️ No encontré citas activas próximas asociadas a este número de WhatsApp. Si deseas agendar un nuevo examen, te muestro las opciones:'
+      'ℹ️ No encontré citas activas próximas asociadas a este número de WhatsApp. Si deseas agendar una nueva cita, te muestro las opciones:'
     );
     await sendMainBookingMenu(jid);
     return;
@@ -507,7 +507,7 @@ export async function handleBookingStep({ jid, replyJid, text, pushName, phoneNu
         limit: 3,
         excludeEventId: session.rescheduleEventId || null,
       });
-      await sendSlotList(jid, slots, { title: '🩻 *Las 3 citas más cercanas*', session });
+      await sendSlotList(jid, slots, { title: `⚡ *Las 3 citas más cercanas*`, session });
       return true;
     }
 
@@ -710,7 +710,7 @@ export async function handleBookingStep({ jid, replyJid, text, pushName, phoneNu
 
     if (isAbort) {
       clearSession(jid);
-      await sendText(jid, 'Entendido, hemos cancelado el proceso. Escríbenos cuando desees agendar tu examen. 😊');
+      await sendText(jid, 'Entendido, hemos cancelado el proceso. Escríbenos cuando desees agendar tu cita. 😊');
       return true;
     }
 
@@ -736,7 +736,7 @@ export async function handleBookingStep({ jid, replyJid, text, pushName, phoneNu
       clearSession(jid);
       await sendText(
         jid,
-        `✅ *¡Cita reprogramada con éxito!*\n\n📅 *Nueva fecha y hora:* ${formatFullDateTime(slot.startISO)}\n${locationLine()}\n\n${instructionsBlock()}${reminderNotice(slot.startISO)}¡Te esperamos! 🩻`
+        `✅ *¡Cita reprogramada con éxito!*\n\n📅 *Nueva fecha y hora:* ${formatFullDateTime(slot.startISO)}\n${locationLine()}\n\n${instructionsBlock()}${reminderNotice(slot.startISO)}¡Te esperamos! ${config.clinic.emoji}`
       );
       return true;
     }

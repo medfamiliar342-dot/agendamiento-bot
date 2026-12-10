@@ -76,11 +76,13 @@ export const config = {
   clinic: {
     name: process.env.CLINIC_NAME || 'Mi Consultorio',
     address: process.env.CLINIC_ADDRESS || '',
+    // Icono de la especialidad en los mensajes (ej. 🩺 general, 🦷 odontología, 🩻 radiología)
+    emoji: (process.env.CLINIC_EMOJI || '🩺').trim(),
     tagline: process.env.CLINIC_TAGLINE || '',
     // Indicaciones que se envían al confirmar la cita (vacío = no enviar)
     appointmentInstructions: process.env.APPOINTMENT_INSTRUCTIONS ?? '',
     // Imagen de bienvenida que se envía al iniciar la conversación (vacío o inexistente = no enviar)
-    welcomeImagePath: path.resolve(process.env.WELCOME_IMAGE_PATH || './assets/bienvenida.png'),
+    welcomeImagePath: path.resolve(process.env.WELCOME_IMAGE_PATH || './assets/bienvenida.jpg'),
     welcomeImageEveryHours: parseIntSafe(process.env.WELCOME_IMAGE_EVERY_HOURS, 24),
     defaultCountryCode: (process.env.DEFAULT_COUNTRY_CODE || '57').replace(/\D/g, ''),
     appointmentDurationMinutes: parseIntSafe(process.env.APPOINTMENT_DURATION_MINUTES, 30),
