@@ -45,6 +45,12 @@ async function bootstrap() {
   );
 }
 
+// Baileys a veces lanza errores internos sin capturar (p. ej. "bad-request" al reintentar
+// descifrar un mensaje). No deben tumbar el bot: se registran y el proceso sigue.
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason?.message || String(reason), stack: reason?.stack }, 'Promesa rechazada sin manejar (el bot sigue activo)');
+});
+
 bootstrap().catch((err) => {
   logger.fatal({ err: err?.message, stack: err?.stack }, 'Error fatal al iniciar el bot');
   process.exit(1);
