@@ -20,7 +20,9 @@ import {
   formatSlotLabel,
   formatFullDateTime,
   nowBogota,
+  fromISO,
 } from '../utils/dateHelper.js';
+import { classifyPatientIntent } from '../ai/deepseekClient.js';
 import { extractPhoneFromJid, normalizePhone } from '../utils/phoneHelper.js';
 import { getPatientProfile, firstName } from './patientStore.js';
 import { computeReminderAt } from '../utils/reminderTiming.js';
@@ -475,12 +477,121 @@ export async function startManageExistingAppointment(jid, rawPhone, actionType) 
   });
 }
 
+/**
+ * Muestra horarios según lo que el paciente pidió con sus palabras:
+ * "lo más pronto", "el martes", "el jueves en la tarde", "el viernes a las 9".
+ */
+export async function showSlotsForRequest(jid, { dateISO = null, period = null, time = null, nearest = false }, session = {}) {
+  const base = {
+    rescheduleEventId: session.rescheduleEventId || null,
+    patientName: session.patientName || getPatientProfile(jid)?.name || null,
+  };
+  const excludeEventId = base.rescheduleEventId;
+
+  if (nearest) {
+    const slots = await getAvailableSlots({ limit: 3, excludeEventId });
+    await sendSlotList(jid, slots, { title: '⚡ *Las 3 citas más cercanas*', session: base });
+    return;
+  }
+
+  if (dateISO) {
+    let slots = await getAvailableSlotsForDate(dateISO, { period: period || 'all', excludeEventId });
+    const dayLabel = formatDateLong(fromISO(dateISO));
+
+    if (!slots.length) {
+      await sendText(
+        jid,
+        `😔 El *${dayLabel}*${period ? ` en la ${period === 'morning' ? 'mañana' : 'tarde'}` : ''} no tengo horarios libres. Te muestro los días que sí tienen disponibilidad:`
+      );
+      await sendDateList(jid, base);
+      return;
+    }
+
+    if (time) {
+      const exact = slots.filter((s) => s.start.toFormat('HH:mm') === time);
+      if (exact.length) {
+        slots = exact;
+      } else {
+        await sendText(jid, `😕 A esa hora no tengo espacio el *${dayLabel}*, pero estos horarios sí están libres:`);
+      }
+    }
+
+    await sendSlotList(jid, slots.slice(0, config.clinic.maxSlotsPerList), {
+      title: `🕒 *Horarios disponibles — ${dayLabel}*`,
+      session: base,
+    });
+    return;
+  }
+
+  if (period) {
+    const slots = await getAvailableSlots({ period, limit: config.clinic.maxSlotsPerList, excludeEventId });
+    await sendSlotList(jid, slots, {
+      title: `🌤️ *Horarios disponibles — Jornada ${period === 'morning' ? 'Mañana' : 'Tarde'}*`,
+      session: base,
+    });
+    return;
+  }
+
+  await sendMainBookingMenu(jid, base);
+}
+
+/**
+ * Lleva al paciente a la acción que pidió con sus palabras (interpretada por DeepSeek).
+ * Devuelve true si la atendió.
+ */
+export async function routeFreeIntent({ jid, ai, phoneNumber, session = null }) {
+  if (!ai) return false;
+  const ctx = session || {};
+
+  switch (ai.intent) {
+    case 'ADVISOR':
+      await startAdvisorHandoff(jid);
+      return true;
+    case 'MY_APPOINTMENT':
+      await showMyAppointments(jid, phoneNumber);
+      return true;
+    case 'RESCHEDULE':
+      await startManageExistingAppointment(jid, phoneNumber, 'RESCHEDULE');
+      return true;
+    case 'CANCEL':
+      await startManageExistingAppointment(jid, phoneNumber, 'CANCEL');
+      return true;
+    case 'NEXT_SLOTS':
+      await showSlotsForRequest(jid, { nearest: true }, ctx);
+      return true;
+    case 'BOOK':
+      if (ai.dateISO || ai.period) {
+        await showSlotsForRequest(jid, ai, ctx);
+        return true;
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
+// Pasos con menú en los que el paciente puede responder con sus palabras en vez del número
+const FREE_TEXT_STEPS = new Set([
+  'MAIN_MENU',
+  'AVAILABILITY_MENU',
+  'MY_APPOINTMENTS_ACTION',
+  'PICK_DATE',
+  'PICK_PERIOD',
+  'PICK_SLOT',
+  'PICK_EXISTING_APPOINTMENT',
+  'ASK_COMMS_AUTH',
+  'CONFIRM_BOOKING',
+  'CONFIRM_CANCEL',
+]);
+// Respuestas cortas que cada paso ya entiende sin IA
+const QUICK_ANSWER = /^(s[ií]|no|nop|ok|claro|dale|autorizo|no autorizo|confirmar|confirmo|cancelar|mantener)$/i;
+
 export async function handleBookingStep({ jid, replyJid, text, pushName, phoneNumber }) {
   const session = getSession(jid);
   if (!session) return false;
 
-  const trimmed = String(text || '').trim();
-  const lower = trimmed.toLowerCase();
+  let trimmed = String(text || '').trim();
+  let lower = trimmed.toLowerCase();
 
   if (['menu', 'menú', 'inicio', 'volver'].includes(lower)) {
     await sendMainBookingMenu(jid);
@@ -496,6 +607,32 @@ export async function handleBookingStep({ jid, replyJid, text, pushName, phoneNu
       patientNote: trimmed,
     });
     return true;
+  }
+
+  // Modo conversacional: si no respondió con un número, entender lo que escribió o dijo
+  if (
+    FREE_TEXT_STEPS.has(session.step)
+    && session.options?.length
+    && !resolveMenuSelection(trimmed, session.options)
+    && !QUICK_ANSWER.test(lower)
+  ) {
+    const ai = await classifyPatientIntent(trimmed, { step: session.step, options: session.options });
+    if (ai) {
+      if (ai.intent === 'CHOOSE_OPTION' && ai.option) {
+        // Se procesa como si hubiera escrito el número de la opción
+        trimmed = String(ai.option);
+        lower = trimmed;
+      } else {
+        if (await routeFreeIntent({ jid, ai, phoneNumber, session })) return true;
+        await sendText(
+          jid,
+          ai.reply
+            ? `${ai.reply}\n\n_Puedes responder con el número de una opción, escribir *menú* o pedirme hablar con un asesor._`
+            : '🤔 No estoy segura de haberte entendido. Responde con el *número* de una opción, escribe *menú* o dime *asesor* para hablar con una persona.'
+        );
+        return true;
+      }
+    }
   }
 
   if (session.step === 'MAIN_MENU') {

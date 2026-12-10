@@ -11,6 +11,7 @@ import makeWASocket, {
   downloadMediaMessage,
 } from '@whiskeysockets/baileys';
 import { config } from '../config/env.js';
+import { recordOutgoingText } from './outgoingCapture.js';
 
 let sock = null;
 let reconnectTimer = null;
@@ -105,7 +106,9 @@ export async function sendText(jid, text) {
   if (!sock || connectionState.status !== 'connected') {
     throw new Error('WhatsApp no está conectado');
   }
-  return sock.sendMessage(await ensureSendJid(jid), { text });
+  const sent = await sock.sendMessage(await ensureSendJid(jid), { text });
+  recordOutgoingText(jid, text);
+  return sent;
 }
 
 /** Envía una imagen (Buffer) con texto opcional debajo. */
@@ -113,7 +116,22 @@ export async function sendImage(jid, imageBuffer, caption = '') {
   if (!sock || connectionState.status !== 'connected') {
     throw new Error('WhatsApp no está conectado');
   }
-  return sock.sendMessage(await ensureSendJid(jid), { image: imageBuffer, caption });
+  const sent = await sock.sendMessage(await ensureSendJid(jid), { image: imageBuffer, caption });
+  recordOutgoingText(jid, caption);
+  return sent;
+}
+
+/** Envía una nota de voz (Buffer OGG/Opus). */
+export async function sendVoiceNote(jid, audioBuffer, seconds) {
+  if (!sock || connectionState.status !== 'connected') {
+    throw new Error('WhatsApp no está conectado');
+  }
+  return sock.sendMessage(await ensureSendJid(jid), {
+    audio: audioBuffer,
+    mimetype: 'audio/ogg; codecs=opus',
+    ptt: true,
+    seconds,
+  });
 }
 
 /** Descarga el contenido (Buffer) de un mensaje multimedia, ej. una nota de voz. */

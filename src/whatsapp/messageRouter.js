@@ -5,6 +5,7 @@ import {
   rememberChatAddress,
   canonicalJid,
   deleteOwnMessage,
+  sendVoiceNote,
 } from './client.js';
 import { pauseChat, resumeChat, isChatPaused } from '../flows/takeoverStore.js';
 import { extractIncomingText, getAudioInfo } from './menuAdapter.js';
@@ -13,9 +14,7 @@ import { getSession, clearSession } from '../flows/sessionStore.js';
 import {
   sendMainBookingMenu,
   handleBookingStep,
-  startManageExistingAppointment,
-  showMyAppointments,
-  startAdvisorHandoff,
+  routeFreeIntent,
 } from '../flows/bookingFlow.js';
 import { handleReminderStep } from '../flows/reminderFlow.js';
 import {
@@ -33,6 +32,8 @@ import { getPatientProfile, firstName } from '../flows/patientStore.js';
 import { sendWelcomeImage } from '../flows/welcome.js';
 import { classifyPatientIntent } from '../ai/deepseekClient.js';
 import { extractPhoneFromJid } from '../utils/phoneHelper.js';
+import { runCapturingOutgoing } from './outgoingCapture.js';
+import { textToVoiceNote } from '../ai/geminiTts.js';
 import { config } from '../config/env.js';
 
 /**
@@ -140,6 +141,35 @@ export function createMessageRouter({ logger }) {
     const phoneNumber = extractPhoneFromJid(jid) || extractPhoneFromJid(rawJid);
     logger.info({ jid, rawJid, phoneNumber, fromAudio, text: text.slice(0, 80) }, 'Mensaje recibido');
 
+    const ctx = { jid, replyJid, phoneNumber, pushName, text };
+    if (!fromAudio || !config.tts.enabled) {
+      await processText(ctx);
+      return;
+    }
+
+    // Habló por audio: respondemos con el texto de siempre y además con una nota de voz
+    const sentTexts = await runCapturingOutgoing(jid, () => processText(ctx));
+    await replyWithVoice(jid, sentTexts);
+  };
+
+  async function replyWithVoice(jid, texts) {
+    if (!texts.length) return;
+    try {
+      await sendPresence(jid, 'recording');
+      const voice = await textToVoiceNote(texts.join('\n\n'), { logger });
+      if (voice) {
+        await sendVoiceNote(jid, voice.audio, voice.seconds);
+        logger.info({ jid, seconds: voice.seconds }, '🔊 Respuesta enviada también por nota de voz');
+      }
+    } catch (err) {
+      logger.warn({ err: err?.message, jid }, 'No se pudo enviar la respuesta por voz');
+    } finally {
+      sendPresence(jid, 'paused').catch(() => {});
+    }
+  }
+
+  async function processText({ jid, replyJid, phoneNumber, pushName, text }) {
+
     // 0. Modo Gerente (clave secreta + número autorizado)
     if (isAdminSecretTrigger(text)) {
       if (isAdminPhoneAllowed(phoneNumber)) {
@@ -187,32 +217,14 @@ export function createMessageRouter({ logger }) {
     const profile = getPatientProfile(jid);
     const name = firstName(profile?.name);
 
-    // 5. Sin sesión activa (o mensaje libre): usar DeepSeek rápido para clasificar intención
+    // 5. Sin sesión activa (o mensaje libre): DeepSeek entiende lo que pide el paciente
     const session = getSession(jid);
-    const ai = await classifyPatientIntent(text, session?.step || 'IDLE');
+    const ai = await classifyPatientIntent(text, { step: session?.step || 'IDLE' });
     const intent = ai?.intent || 'BOOK';
 
     logger.debug({ intent, hasAi: Boolean(ai) }, 'Intención detectada');
 
-    if (intent === 'MY_APPOINTMENT') {
-      await showMyAppointments(jid, phoneNumber);
-      return;
-    }
-
-    if (intent === 'ADVISOR') {
-      await startAdvisorHandoff(jid);
-      return;
-    }
-
-    if (intent === 'RESCHEDULE') {
-      await startManageExistingAppointment(jid, phoneNumber, 'RESCHEDULE');
-      return;
-    }
-
-    if (intent === 'CANCEL') {
-      await startManageExistingAppointment(jid, phoneNumber, 'CANCEL');
-      return;
-    }
+    if (await routeFreeIntent({ jid, ai, phoneNumber })) return;
 
     if (intent === 'VIEW_CALENDAR' && config.google.bookingPageUrl) {
       await sendText(
@@ -222,7 +234,7 @@ export function createMessageRouter({ logger }) {
       return;
     }
 
-    if (intent === 'OTHER' && ai?.reply) {
+    if (['QUESTION', 'OTHER'].includes(intent) && ai?.reply) {
       await sendText(jid, `${ai.reply}\n\nSi deseas agendar una cita, responde *cita* o *menú*.`);
       return;
     }

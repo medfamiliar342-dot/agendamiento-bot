@@ -2,35 +2,95 @@ import { config } from '../config/env.js';
 import { getLiveScheduleConfig } from '../config/scheduleStore.js';
 import { nowBogota, formatDateLong } from '../utils/dateHelper.js';
 
+const INTENTS = 'GREETING|BOOK|NEXT_SLOTS|MY_APPOINTMENT|ADVISOR|VIEW_CALENDAR|RESCHEDULE|CANCEL|CHOOSE_OPTION|QUESTION|OTHER';
+
+const DAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** Tabla de las próximas 2 semanas para que el modelo no calcule mal "el martes" o "pasado mañana". */
+function dateReference(days = 14) {
+  const now = nowBogota();
+  const lines = [];
+  for (let i = 0; i < days; i++) {
+    const d = now.plus({ days: i });
+    const tag = i === 0 ? ' (HOY)' : i === 1 ? ' (MAÑANA)' : '';
+    lines.push(`${d.toISODate()} = ${formatDateLong(d)}${tag}`);
+  }
+  return lines;
+}
+
+/** Datos del consultorio con los que el bot puede responder preguntas (sin inventar nada más). */
+function clinicFacts() {
+  const live = getLiveScheduleConfig();
+  const days = live.workingDays.map((d) => DAY_NAMES[d]).join(', ');
+  return [
+    `- Nombre: ${config.clinic.name}`,
+    config.clinic.address ? `- Dirección: ${config.clinic.address}` : null,
+    `- Días de atención: ${days}`,
+    `- Horario: mañana ${live.morning.startStr} a ${live.morning.endStr}; tarde ${live.afternoon.startStr} a ${live.afternoon.endStr}`,
+    `- Duración de cada cita: ${live.appointmentDurationMinutes} minutos`,
+    config.clinic.appointmentInstructions ? `- Indicaciones: ${config.clinic.appointmentInstructions}` : null,
+    config.clinic.faq ? `- Información adicional:\n${config.clinic.faq}` : null,
+  ].filter(Boolean);
+}
+
 /**
- * Clasificador rápido y económico usando DeepSeek (deepseek-chat, sin razonamiento)
- * para entender mensajes naturales de pacientes sin inventar horarios ni citas.
+ * Interpreta un mensaje libre del paciente con DeepSeek (deepseek-chat, rápido y económico).
+ * Recibe el paso actual y, si el paciente está viendo un menú, sus opciones, para entender
+ * respuestas como "la primera", "la del martes", "en la tarde" o "quiero hablar con alguien".
+ *
+ * Devuelve { intent, option, dateISO, period, time, reply } o null si no está disponible.
  */
-export async function classifyPatientIntent(messageText, currentStep = 'IDLE') {
+export async function classifyPatientIntent(messageText, context = {}) {
   if (!config.deepseek.enabled || !messageText) {
     return null;
   }
+  const { step = 'IDLE', options = [] } = typeof context === 'string' ? { step: context } : context;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
+  const timeout = setTimeout(() => controller.abort(), 9000);
+
+  const menuLines = options.length
+    ? [
+      '',
+      'EL PACIENTE ESTÁ VIENDO ESTE MENÚ:',
+      ...options.map((o, i) => `${i + 1}. ${o.title}${o.description ? ` (${o.description})` : ''}`),
+      'Si su mensaje responde a este menú (aunque no escriba el número: "la primera", "la del martes", "en la tarde", "sí, confirmo", "no, mejor otro"), usa intent="CHOOSE_OPTION" y "option" con el número.',
+    ]
+    : [];
 
   try {
     const systemPrompt = [
-      `Eres el clasificador de intenciones de WhatsApp de "${config.clinic.name}".`,
+      `Eres el asistente virtual de WhatsApp de "${config.clinic.name}" en Colombia. Ayudas a los pacientes a agendar, consultar, reprogramar y cancelar citas.`,
       'Responde SOLO con un JSON válido (sin markdown ni texto adicional) con esta estructura:',
-      '{"intent":"GREETING|BOOK|NEXT_SLOTS|MY_APPOINTMENT|ADVISOR|VIEW_CALENDAR|CONFIRM|RESCHEDULE|CANCEL|OTHER","reply":"respuesta corta opcional si es OTHER o saludo"}',
-      'Reglas:',
-      '- Nunca inventes fechas, horarios ni precios.',
-      '- Si el paciente quiere agendar, pedir cita o preguntar disponibilidad general -> intent="BOOK".',
-      '- Si pide la próxima cita más cercana -> intent="NEXT_SLOTS".',
-      '- Si pregunta cuándo es su cita, consultar/ver su cita -> intent="MY_APPOINTMENT".',
-      '- Si pide hablar con un asesor, persona, humano o soporte -> intent="ADVISOR".',
-      '- Si pide ver calendario completo o link -> intent="VIEW_CALENDAR".',
-      '- Si confirma asistencia -> intent="CONFIRM".',
-      '- Si quiere cambiar/mover/reprogramar su cita -> intent="RESCHEDULE".',
-      '- Si quiere cancelar/desagendar su cita -> intent="CANCEL".',
-      '- Si solo saluda (hola, buenos días, buenas tardes) -> intent="GREETING".',
-      `- Estado actual del flujo del paciente: ${currentStep}.`,
+      `{"intent":"${INTENTS}","option":null,"dateISO":null,"period":null,"time":null,"reply":""}`,
+      '',
+      'INTENCIONES:',
+      '- BOOK: quiere agendar o pide disponibilidad. Si menciona un día, pon "dateISO" (YYYY-MM-DD, usa la tabla). Si menciona mañana/tarde como jornada, pon "period" ("morning"|"afternoon"). Si menciona una hora, pon "time" en 24h ("HH:mm").',
+      '- NEXT_SLOTS: quiere la cita más pronto posible / lo más cercano.',
+      '- MY_APPOINTMENT: quiere saber cuándo es su cita o ver sus citas.',
+      '- ADVISOR: quiere hablar con una persona, asesor, alguien, recepción, secretaria, que lo llamen, o tiene un caso que el bot no puede resolver (quejas, resultados, autorizaciones, urgencias).',
+      '- VIEW_CALENDAR: pide el enlace o calendario completo.',
+      '- RESCHEDULE: quiere cambiar, mover o reprogramar su cita.',
+      '- CANCEL: quiere cancelar o anular su cita.',
+      '- CHOOSE_OPTION: elige una opción del menú que está viendo (ver abajo).',
+      '- QUESTION: pregunta algo sobre el consultorio (dirección, horario, qué llevar, duración...). Responde en "reply".',
+      '- GREETING: solo saluda.',
+      '- OTHER: cualquier otra cosa. Responde en "reply" de forma breve y amable.',
+      '',
+      'REGLAS PARA "reply":',
+      '- Español colombiano, cálido, máximo 2 frases cortas, sin markdown.',
+      '- Usa SOLO los datos del consultorio de abajo. Nunca inventes precios, convenios, EPS, médicos, servicios ni horarios libres.',
+      '- Si no sabes la respuesta, dilo con amabilidad y ofrece hablar con un asesor.',
+      '- "dateISO" no puede ser anterior a HOY. Si dice "mañana" como día (no como jornada), es la fecha MAÑANA.',
+      '',
+      'DATOS DEL CONSULTORIO:',
+      ...clinicFacts(),
+      '',
+      'FECHAS DE REFERENCIA:',
+      ...dateReference(),
+      '',
+      `Paso actual de la conversación: ${step}.`,
+      ...menuLines,
     ].join('\n');
 
     const res = await fetch(`${config.deepseek.baseUrl}/chat/completions`, {
@@ -42,11 +102,11 @@ export async function classifyPatientIntent(messageText, currentStep = 'IDLE') {
       body: JSON.stringify({
         model: config.deepseek.model,
         temperature: 0.1,
-        max_tokens: 140,
+        max_tokens: 220,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: String(messageText).slice(0, 400) },
+          { role: 'user', content: String(messageText).slice(0, 500) },
         ],
       }),
       signal: controller.signal,
@@ -60,7 +120,16 @@ export async function classifyPatientIntent(messageText, currentStep = 'IDLE') {
     const content = data?.choices?.[0]?.message?.content;
     if (!content) return null;
 
-    return JSON.parse(content);
+    const parsed = JSON.parse(content);
+    const option = Number.parseInt(parsed.option, 10);
+    return {
+      intent: String(parsed.intent || 'OTHER').toUpperCase(),
+      option: Number.isInteger(option) && option >= 1 && option <= options.length ? option : null,
+      dateISO: /^\d{4}-\d{2}-\d{2}$/.test(parsed.dateISO || '') ? parsed.dateISO : null,
+      period: ['morning', 'afternoon'].includes(parsed.period) ? parsed.period : null,
+      time: /^\d{1,2}:\d{2}$/.test(parsed.time || '') ? parsed.time.padStart(5, '0') : null,
+      reply: typeof parsed.reply === 'string' ? parsed.reply.trim() : '',
+    };
   } catch {
     return null;
   } finally {

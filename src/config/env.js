@@ -1,5 +1,20 @@
 import 'dotenv/config';
 import path from 'node:path';
+import fs from 'node:fs';
+
+/** Lee un archivo de texto opcional (vacío si no existe). */
+function readOptionalText(filePath) {
+  try {
+    return fs.readFileSync(path.resolve(filePath), 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => !line.trim().startsWith('#'))
+      .join('\n')
+      .trim()
+      .slice(0, 4000);
+  } catch {
+    return '';
+  }
+}
 
 function parseBool(value, defaultValue = false) {
   if (value === undefined || value === '') return defaultValue;
@@ -84,6 +99,8 @@ export const config = {
     // Imagen de bienvenida que se envía al iniciar la conversación (vacío o inexistente = no enviar)
     welcomeImagePath: path.resolve(process.env.WELCOME_IMAGE_PATH || './assets/bienvenida.jpg'),
     welcomeImageEveryHours: parseIntSafe(process.env.WELCOME_IMAGE_EVERY_HOURS, 24),
+    // Información libre del consultorio (servicios, EPS, parqueadero...) con la que el bot responde preguntas
+    faq: readOptionalText(process.env.CLINIC_INFO_PATH || './assets/info-consultorio.txt'),
     defaultCountryCode: (process.env.DEFAULT_COUNTRY_CODE || '57').replace(/\D/g, ''),
     appointmentDurationMinutes: parseIntSafe(process.env.APPOINTMENT_DURATION_MINUTES, 30),
     minBookingLeadMinutes: parseIntSafe(process.env.MIN_BOOKING_LEAD_MINUTES, 60),
@@ -118,6 +135,18 @@ export const config = {
     baseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/$/, ''),
     whisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo',
     maxAudioSeconds: parseIntSafe(process.env.MAX_AUDIO_SECONDS, 120),
+  },
+
+  // Respuestas por nota de voz (Gemini TTS): si el paciente envía un audio, el bot
+  // responde con el texto y además con una nota de voz.
+  tts: {
+    apiKey: process.env.GEMINI_API_KEY || '',
+    enabled: parseBool(process.env.VOICE_REPLIES_ENABLED, true) && Boolean(process.env.GEMINI_API_KEY),
+    model: process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts',
+    voice: process.env.GEMINI_TTS_VOICE || 'Kore',
+    style: process.env.GEMINI_TTS_STYLE || 'tono cálido y amable, acento colombiano, ritmo natural',
+    maxChars: Number.parseInt(process.env.VOICE_REPLY_MAX_CHARS || '700', 10),
+    timeoutMs: 25000,
   },
 
   deepseek: {

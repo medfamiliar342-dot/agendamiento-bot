@@ -9,6 +9,35 @@ import {
 } from './patientStore.js';
 import { normalizePhone } from '../utils/phoneHelper.js';
 import { sendWelcomeImage } from './welcome.js';
+import { classifyPatientIntent } from '../ai/deepseekClient.js';
+import { startAdvisorHandoff } from './bookingFlow.js';
+
+// Mensajes que claramente no son un nombre ni un teléfono sino una petición o pregunta
+const LOOKS_LIKE_REQUEST = /[?¿]|(?<!\p{L})(quiero|quisiera|necesito|hablar|asesor|asesora|persona|alguien|humano|recepci[oó]n|llamen|llamar|cita|agendar|precio|cu[aá]nto|d[oó]nde|horario|ayuda|informaci[oó]n|direcci[oó]n|eps)(?!\p{L})/iu;
+
+/**
+ * Si durante el registro el paciente pide algo en vez de dar sus datos, lo atendemos:
+ * hablar con un asesor, o una respuesta breve a su pregunta. Devuelve true si lo atendió.
+ */
+async function handleRequestDuringOnboarding(jid, text, session) {
+  if (!LOOKS_LIKE_REQUEST.test(text)) return false;
+  const ai = await classifyPatientIntent(text, { step: session.step });
+  if (!ai) return false;
+
+  if (ai.intent === 'ADVISOR') {
+    await startAdvisorHandoff(jid);
+    return true;
+  }
+
+  const ask = session.step === 'ONBOARD_NAME'
+    ? '📝 ¿Me regalas tu *nombre completo*?'
+    : '📱 ¿Me regalas tu *número de celular*?';
+  const lead = ['QUESTION', 'OTHER'].includes(ai.intent) && ai.reply
+    ? ai.reply
+    : '¡Claro que sí! Te ayudo con eso en un momento.';
+  await sendText(jid, `${lead}\n\nPara continuar, necesito unos datos. ${ask}`);
+  return true;
+}
 
 /**
  * Registro inicial del paciente: antes de mostrar el menú de citas pedimos
@@ -109,6 +138,10 @@ export async function handleOnboardingStep({ jid, text }) {
   if (!isOnboardingStep(session)) return { handled: false };
 
   const trimmed = String(text || '').trim();
+
+  if (await handleRequestDuringOnboarding(jid, trimmed, session)) {
+    return { handled: true, completed: false };
+  }
 
   if (session.step === 'ONBOARD_NAME') {
     let candidate = stripNamePrefix(trimmed);

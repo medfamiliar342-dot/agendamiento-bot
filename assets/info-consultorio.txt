@@ -1,0 +1,10 @@
+# Información del consultorio para el asistente virtual.
+# El bot responde preguntas de los pacientes SOLO con lo que esté escrito aquí
+# (además del nombre, dirección y horario que ya están en la configuración).
+# Escríbelo en frases normales. Personalízalo para cada cliente.
+
+Este es un demo del sistema de agendamiento inteligente por WhatsApp.
+Servicios: consulta médica general y controles.
+Medios de pago: efectivo, tarjeta débito y crédito, y transferencia.
+Para conocer precios, convenios con EPS o medicina prepagada, el paciente debe hablar con un asesor.
+Para resultados de exámenes, autorizaciones o urgencias, el paciente debe hablar con un asesor.
